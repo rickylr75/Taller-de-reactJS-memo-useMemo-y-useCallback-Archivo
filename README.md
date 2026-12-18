@@ -97,5 +97,3 @@ La guía PDF sigue siendo válida: `App.jsx` pasa a `App.tsx` y `main.jsx` a `ma
 - Se verificaron `npm run typecheck` (`tsc --noEmit`) y `npm run build` (`vite build` en 725 ms) sin errores.
 - Se conservaron las evidencias `01-` a `10-` en `evidencias/` y se dejó `src/App.tsx` restaurado con la optimización completa.
 ````[cite: 3, 4, 5, 6]
-
-Comprueba en tu carpeta `evidencias/` que los nombres de archivo coincidan exactamente con `06-object-is-identidad.png`, `07-exp-a-array-nuevo.png`, `08-exp-b-sin-memo.png`, `09-aislado-memo.png` y `10-aislado-usememo.png` antes del `commit` y `push`[cite: 3, 4, 5, 6].
