@@ -30,8 +30,8 @@ La guía PDF sigue siendo válida: `App.jsx` pasa a `App.tsx` y `main.jsx` a `ma
 - **Commit inicial:** `713f647`
 - **Rama de trabajo:** `main`
 - **Entorno:** Node `v22.19.0`, Git Bash, React 19, Vite `v6.3.5`, TypeScript, Emotion
-- **Navegador y equipo:** Google Chrome (`localhost:5173`, `No throttling`, `Save-Data: default`) — MSI Cyborg 15 A12VF, Intel i5-12450H, 16 GB RAM, RTX 4060, Windows 11
-- **Iteraciones fijadas en `calculate`:** `1500000000` (ajustado para situar la carga inicial en ~2–3 s)
+- **Navegador y equipo:** Google Chrome (`localhost:5173`, `No throttling`, `Save-Data: default`, *Keep log* desactivado) — MSI Cyborg 15 A12VF, Intel i5-12450H, 16 GB RAM, RTX 4060, Windows 11
+- **Iteraciones fijadas en `calculate`:** `1500000000` (ajustado para situar la carga inicial en ~2–5 s según carga del equipo)
 
 ## 2. Mediciones de rendimiento (5 clics en «Cambiar padre +1»)
 
@@ -40,8 +40,8 @@ La guía PDF sigue siendo válida: `App.jsx` pasa a `App.tsx` y `main.jsx` a `ma
 | Escenario | `App` | `calculate` | `Summary` | `ProductList` |
 | --- | :---: | :---: | :---: | :---: |
 | Inicial | 5 | 5 | 5 | 5 |
-| `memo` en ambos hijos | No medido de forma aislada | No medido de forma aislada | No medido de forma aislada | No medido de forma aislada |
-| + `useMemo` | No medido de forma aislada | No medido de forma aislada | No medido de forma aislada | No medido de forma aislada |
+| `memo` en ambos hijos | 5 | 5 | 0 | 5 |
+| + `useMemo` | 5 | 0 | 0 | 5 |
 | + `useCallback` (optimizado) | 5 | 0 | 0 | 0 |
 
 ### Tabla B — Duración del cálculo `Catálogo` (ms)
@@ -49,17 +49,24 @@ La guía PDF sigue siendo válida: `App.jsx` pasa a `App.tsx` y `main.jsx` a `ma
 | Escenario | Carga inicial | Clic 1 | Clic 2 | Clic 3 | Clic 4 | Clic 5 | Media (5 clics) |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Inicial | 2157.06 | 2336.48 | 2439.39 | 2182.23 | 2150.47 | 2202.30 | 2262.17 |
-| `memo` en ambos hijos | — | — | — | — | — | — | No medido de forma aislada |
-| + `useMemo` | — | — | — | — | — | — | No medido de forma aislada |
+| `memo` en ambos hijos | — | 10763.13 | 13529.16 | 21186.93 | 2181.14 | 10825.89 | 11697.25 |
+| + `useMemo` | 5083.98 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | + `useCallback` (optimizado) | 2198.03 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+### Experimentos de referencia y aislamiento (1 clic en «Cambiar padre +1»)
+
+| Experimento | Variación temporal en `App.tsx` | `App` | `calculate` | `Summary` | `ProductList` |
+| --- | --- | :---: | :---: | :---: | :---: |
+| Experimento A (`07`) | `items={[...result.items]}` (nueva referencia de array) | +1 (1 → 2) | 0 (1) | 0 (1) | +1 (1 → 2) |
+| Experimento B (`08`) | `ProductList` sin `memo` (manteniendo `useMemo` y `useCallback`) | +1 (1 → 2) | 0 (1) | 0 (1) | +1 (1 → 2) |
 
 ## 3. Cambios aplicados y pruebas por fases
 
-- **Fase 0 y Fase 1 (Diagnóstico inicial):** se validó el entorno, se sincronizó el repositorio y se fijó el bucle de `calculate` en `1500000000` iteraciones. En la carga inicial se obtuvieron `2157.06 ms` y, tras 5 clics en «Cambiar padre +1», cada clic disparó `App`, `calculate`, `Summary` y `ProductList` con una media de `2262.17 ms`. Al activar el reloj, cada ciclo de cálculo bloqueaba el hilo principal ~2,1 s.
-- **Fase 2 (`memo`):** se envolvió `Summary` y `ProductList` con `memo(...)` manteniendo sus props y JSX.
-- **Fase 3 (`useMemo`):** se memorizó `result` con `useMemo(() => calculate(PRODUCTS, category), [category])` para evitar recalcular el catálogo cuando solo cambia `seconds` o `cart`.
-- **Fase 4 (`useCallback`):** se envolvió `add` con `useCallback((id: number) => setCart(previous => [...previous, id]), [])` para mantener la misma referencia de función entre renders y permitir que `ProductList` memorizado no se vuelva a renderizar innecesariamente.
-- **Resultado final:** en 5 clics en «Cambiar padre +1», `App` se renderizó 5 veces adicionales (`6 - 1`), pero `calculate`, `Summary` y `ProductList` tuvieron `0` ejecuciones adicionales (`1 - 1`), eliminando el recálculo costoso en cada clic del padre.
+- **Fase 0 y Fase 1 (Diagnóstico inicial):** se validó el entorno, se sincronizó el repositorio y se fijó el bucle de `calculate` en `1500000000` iteraciones. En la carga inicial se obtuvieron `2157.06 ms` y, tras 5 clics en «Cambiar padre +1», cada clic disparó `App`, `calculate`, `Summary` y `ProductList` con una media de `2262.17 ms`.
+- **Fase 2 (`memo` aislado):** con `memo` en `Summary` y `ProductList` (sin `useMemo` ni `useCallback`), 5 clics dispararon `App` (+5), `calculate` (+5, media `11697.25 ms`) y `ProductList` (+5), mientras `Summary` quedó en `0` renders adicionales.
+- **Fase 3 (`+ useMemo` aislado):** al memorizar `calculate` con `[category]`, `calculate` bajó a `0` recálculos en 5 clics, pero `ProductList` siguió re-renderizándose (+5) porque `add` cambiaba de referencia en cada render del padre.
+- **Fase 4 (`+ useCallback` optimizado):** al estabilizar `add` con `useCallback(..., [])` y restaurar `items={result.items}`, 5 clics dejaron `calculate`, `Summary` y `ProductList` en `0` ejecuciones adicionales.
+- **Experimentos A y B:** tanto pasar `[...result.items]` (rompe igualdad referencial de `items`) como quitar `memo` de `ProductList` provocaron un re-render extra de `ProductList` en 1 clic del padre sin recalcular `calculate`.
 
 ## 4. Evidencias (`evidencias/`)
 
@@ -70,24 +77,25 @@ La guía PDF sigue siendo válida: `App.jsx` pasa a `App.tsx` y `main.jsx` a `ma
 | Inspección DOM | ![Inspección DOM](./evidencias/03-inspeccion-dom.png) | Revisión de bloques, controles y layout en Chrome DevTools |
 | Filtro y cesta | ![Filtro y cesta](./evidencias/04-filtro-cesta.png) | Categoría **Audio** (400 productos, `181.300 €`) y `Cesta: 3` verificada en consola |
 | Typecheck y build | ![Build check](./evidencias/05-build-check.png) | `npm run typecheck && npm run build` limpio (`tsc --noEmit` y `vite build` en 725 ms) |
+| `Object.is` e identidad | ![Object.is e identidad](./evidencias/06-object-is-identidad.png) | Comprobación de igualdad referencial y funciones en consola |
+| Experimento A | ![Experimento A](./evidencias/07-exp-a-array-nuevo.png) | `items={[...result.items]}` fuerza re-render de `ProductList` en 1 clic sin recalcular |
+| Experimento B | ![Experimento B](./evidencias/08-exp-b-sin-memo.png) | Quitar `memo` de `ProductList` fuerza re-render en 1 clic manteniendo `Summary` memorizado |
+| Aislado `memo` | ![Aislado memo](./evidencias/09-aislado-memo.png) | 5 clics con solo `memo`: `App` 1→6, `calculate` 1→6, `ProductList` 1→6, `Summary` sin cambios |
+| Aislado `+ useMemo` | ![Aislado useMemo](./evidencias/10-aislado-usememo.png) | 5 clics con `memo` + `useMemo`: `calculate` se queda en 1, `ProductList` sube a 6 por `add` |
 
 ## 5. Preguntas del taller (Q0–Q11 y Q16–Q17)
 
 - **Q0–Q2:** El problema de partida es que al cambiar `seconds` en `App` (ya sea con «Cambiar padre +1» o con el reloj), se re-renderiza todo el componente padre, se vuelve a ejecutar `calculate` (con el bucle artificial de `1500000000` iteraciones) y se re-renderizan `Summary` y `ProductList` aunque `category` y `PRODUCTS` no hayan cambiado.
-- **Q3–Q5:** `React.memo` evita re-renderizar un componente hijo cuando sus props no cambian por comparación superficial (`Object.is`). Sin embargo, si el padre crea en cada render un nuevo array/objeto o una nueva función (`add`), la prop cambia de referencia y un hijo con `memo` (como `ProductList`) puede seguir re-renderizándose si recibe esa nueva referencia.
+- **Q3–Q5:** `React.memo` evita re-renderizar un componente hijo cuando sus props no cambian por comparación superficial (`Object.is`). Sin embargo, si el padre crea en cada render un nuevo array/objeto (`[...result.items]`) o una nueva función (`add`), la prop cambia de referencia y `ProductList` vuelve a renderizarse.
 - **Q6–Q8:** `useMemo` memoriza el resultado de una función costosa y solo la vuelve a ejecutar cuando cambia alguna dependencia del array (`[category]`). Poner `[]` dejaría un resultado obsoleto si cambia `category`, y añadir `seconds` provocaría recálculos innecesarios al avanzar el reloj.
 - **Q9–Q11:** `useCallback` memoriza la referencia de una función entre renders. Usando `setCart(previous => [...previous, id])` con dependencias `[]`, `add` no depende de `cart` y conserva una referencia estable mientras `ProductList` esté envuelto en `memo`.
 - **Q16–Q17:** Combinar `memo`, `useMemo` y `useCallback` evita trabajo redundante al cambiar estados no relacionados con el catálogo, aunque no se debe abusar de ellos cuando el cálculo es barato o el componente siempre cambia de props.
 
 ## 6. Conclusiones y verificación
 
-- Se comprobó en Chrome DevTools que el reloj y los cambios de padre dejan de disparar recálculos pesados del catálogo una vez aplicados `memo`, `useMemo` y `useCallback`, manteniendo el recálculo legítimo al cambiar de categoría (`Audio`) y actualizando la cesta (`Cesta: 3`).
+- Se comprobó en Chrome DevTools el efecto aislado de cada capa (`memo`, `+ useMemo`, `+ useCallback`) y de las rupturas referenciales (`[...result.items]` y quitar `memo` en `ProductList`).
 - Se verificaron `npm run typecheck` (`tsc --noEmit`) y `npm run build` (`vite build` en 725 ms) sin errores.
-- Se limpió la carpeta `evidencias/` dejando las 5 capturas finales (`01-` a `05-`) y se preparó el `.zip` de entrega excluyendo `node_modules`, `dist` y `.git`.
-````[cite: 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+- Se conservaron las evidencias `01-` a `10-` en `evidencias/` y se dejó `src/App.tsx` restaurado con la optimización completa.
+````[cite: 3, 4, 5, 6]
 
-### Últimos 2 comandos para cerrar
-```bash
-git add . && git commit -m "docs: completar README y evidencias" && git push
-```
-Y genera el `.zip` de `proyecto-inicial` sin `node_modules`, `dist` ni `.git`[cite: 14].
+Comprueba en tu carpeta `evidencias/` que los nombres de archivo coincidan exactamente con `06-object-is-identidad.png`, `07-exp-a-array-nuevo.png`, `08-exp-b-sin-memo.png`, `09-aislado-memo.png` y `10-aislado-usememo.png` antes del `commit` y `push`[cite: 3, 4, 5, 6].
